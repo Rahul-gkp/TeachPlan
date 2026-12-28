@@ -16,9 +16,3 @@
 .report-loading119 i:first-child{width:48%;}
 .report-loading119 i:last-child{width:76%;}
 @media(prefers-reduced-motion:reduce){.lecture-meter progress::-webkit-progress-value{transition:none;}}
-
-/* Bounded dashboard lists; headings stay outside the scroll region. */
-.tp-recent-scroll{max-height:320px;min-width:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:var(--outline) transparent;overscroll-behavior-y:contain;padding-inline-end:5px;}
-.tp-recent-scroll:focus-visible{outline:2px solid #7861b3;outline-offset:2px;border-radius:8px;}
-@media(max-width:720px){.tp-recent-scroll{max-height:min(300px,45dvh);}}
-@media print{.tp-recent-scroll{max-height:none;overflow:visible;}}
