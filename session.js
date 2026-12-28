@@ -116,7 +116,7 @@
         const result=await api("postClassV11",req);
         if(!result?.plan?.id)throw Error(t("Missing class confirmation."));
         if(user===state.user){note(t("Class saved in Sheets.","कक्षा शीट में सहेजी गई।"));refresh()}
-        return;
+        return {queued:false};
       }
       const key=user.owner+"pending."+req.id;
       const row={key,req,created:Date.now(),attempts:0,review:false,message:"",retryAt:0};
@@ -129,6 +129,7 @@
       setPending(prev=>[...prev.filter(x=>x.key!==key),row]);
       note(t("Saved on this device. Waiting for Sheets confirmation.","डिवाइस पर सेव हुआ। शीट की पुष्टि बाकी है।"));
       flush(true);
+      return {queued:true};
     }
     async function resolve(row,drop=false,distinct=false) {
       if(state.sync||!state.user||!row.key.startsWith(state.user.owner+"pending."))return;
