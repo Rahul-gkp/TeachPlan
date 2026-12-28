@@ -71,7 +71,7 @@
         h("div",{className:"brand"},h("span",{className:"tp-logo",role:"img","aria-label":"Momentum"})),
         btn(narrow?"»":"«  "+t("Collapse","छोटा करें"),()=>{collapse(!narrow);TP.write("narrow",!narrow)},"fold111",{"aria-label":t("Toggle sidebar","साइडबार बदलें")}),h("nav",{"aria-label":t("Workspace")},tabs.map(k=>h("button",{key:k,title:labels[k],"aria-label":labels[k],className:tab===k?"active":"",onClick:()=>go(k),"aria-current":tab===k?"page":undefined},
           h("span",{className:"nav-glyph"},h(TP.Icon,{name:k})),labels[k]))),
-        h("div",{className:"side-foot"},h("strong",null,"TeachPlan"),h("small",null,"V11.1.6 · "+t(data.session.name)))),
+        h("div",{className:"side-foot"},h("strong",null,"TeachPlan"),h("small",null,"V11.1.7 · "+t(data.session.name)))),
       h("main",{className:"workspace"},
         h("div",{className:"topbar"},
           h(TP.Identity,{name:data.profile.name,role:admin?t("Admin"):t("Teacher")}),

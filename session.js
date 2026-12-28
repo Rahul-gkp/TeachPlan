@@ -99,22 +99,23 @@
       finally{
         if(gen===state.generation){
           send("");state.sync=false;
+          if(state.more){state.more=false;void flush()}
           await queued(user).catch(()=>{});
           if(saved&&gen===state.generation){
             note(video?t("Class saved in Sheets. Video request recorded.","कक्षा सहेजी गई। वीडियो अनुरोध दर्ज हुआ।"):t("Class saved in Sheets.","कक्षा शीट में सहेजी गई।"));
-            await refresh();
+            void refresh();
           }
         }
       }
     }
-    async function save(req) {
+    async function save(req,onStored) {
       const user=state.user;
       if(!user||!state.data)throw Error(t("Sign in to save."));
       const canQueue=user.keep&&state.canStore;
       if(!canQueue) {
         if(!navigator.onLine)throw Error(TP.noCache());
         const result=await api("postClassV11",req);
-        if(!result?.plan?.id)throw Error(t("Missing class confirmation."));
+        if(!result?.plan?.id||result.plan.id!==req.id)throw Error(t("Missing class confirmation."));
         if(user===state.user){note(t("Class saved in Sheets.","कक्षा शीट में सहेजी गई।"));refresh()}
         return {queued:false};
       }
@@ -128,10 +129,11 @@
       if(user!==state.user)return;
       setPending(prev=>[...prev.filter(x=>x.key!==key),row]);
       note(t("Saved on this device. Waiting for Sheets confirmation.","डिवाइस पर सेव हुआ। शीट की पुष्टि बाकी है।"));
+      if(navigator.onLine&&typeof onStored==="function")onStored();
       if(navigator.onLine&&!state.sync){
         await flush(true);
         if(user===state.user){const remaining=await queued(user);if(!remaining.some(r=>r.key===key))return {queued:false};}
-      }else flush(true);
+      }else if(state.sync)state.more=true;
       return {queued:true};
     }
     async function resolve(row,drop=false,distinct=false) {

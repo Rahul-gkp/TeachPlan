@@ -1,10 +1,10 @@
 // Increment BUILD with each release. Account data and API calls never enter this cache.
-const BUILD="11.1.6";
+const BUILD="11.1.7";
 const prefix="TeachPlan-shell-"+self.registration.scope+"-";
 const current=prefix+BUILD;
 const base=self.registration.scope;
 const paths=["./","index.html","config.js","assets/react.js","assets/base.css","assets/v11.css","assets/momentum.jpg",
-  "assets/icon-192.png","assets/icon-512.png","manifest.webmanifest","core.js","workspace.js","session.js","classes-v116.js",
+  "assets/icon-192.png","assets/icon-512.png","manifest.webmanifest","core.js","workspace.js","session.js","classes-v117.js",
   "reports.js","insights.js","app.js","assets/smart.css","dashboard.js","export-worker.js"].map(s=>new URL(s,base).href);
 const optional=new Set(["assets/excel.js","tools.js","hi.js"].map(s=>new URL(s,base).href));
 self.addEventListener("install",event=>event.waitUntil((async()=>{
