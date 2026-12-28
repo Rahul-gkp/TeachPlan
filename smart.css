@@ -139,11 +139,31 @@ body:has(.full111){overflow:hidden}
 
 .topic-options{display:grid;gap:6px;max-height:220px;overflow:auto}.topic-options button{text-align:left;white-space:normal}.topic-picker .actions{margin:6px 0}
 
-.quick-progress{display:grid;gap:8px}.quick-progress-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.quick-progress-stats>div{display:grid;gap:3px}.quick-progress-track{height:8px;border-radius:8px;background:rgba(128,128,128,.2);overflow:hidden}.quick-progress-track>span{display:block;height:100%;background:#98bf49;transform-origin:left;transition:transform .25s ease;border-radius:8px}@media(prefers-reduced-motion:reduce){.quick-progress-track>span{transition:none}}
+@media(prefers-reduced-motion:reduce){}
 
 /* V11.1.5: consistent loading/safe-area surface; no dark shell gap on phones. */
 html,body,#app{min-height:100vh;min-height:100dvh}
 html:has(.sk),body:has(.sk),#app:has(.sk){background:var(--bg)}
 .sk{min-height:100vh;min-height:100dvh;background:var(--bg);padding-bottom:max(22px,env(safe-area-inset-bottom))}
 @media(max-width:720px){.shell,.shell:has(.glass-nav){background:var(--bg);border:0}.workspace{min-height:100dvh}.shell:has(.glass-nav){padding-bottom:0}.workspace{padding-bottom:calc(92px + env(safe-area-inset-bottom))}}
-.success115{text-align:center;display:grid;gap:12px;justify-items:center;padding:12px 0 4px;animation:success-in115 .25s ease-out both}.success115 h2,.success115 p{margin:0}.success115 p{color:var(--muted)}.success115 button{width:100%}.success-icon115{width:76px;height:76px;border-radius:50%;background:#e6f8f1;color:#10a675;display:grid;place-items:center;animation:success-in115 .35s ease-out both}.success-icon115 svg{width:42px;height:42px}.success-icon115 path{stroke-dasharray:48;stroke-dashoffset:0;animation:success-check115 .5s ease-out both}.success115 .another115{background:#2563eb;color:white}.projected115>span{background:#a99ae5}.quick-progress-track{height:12px}@keyframes success-in115{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:scale(1)}}@keyframes success-check115{from{stroke-dashoffset:48}to{stroke-dashoffset:0}}@media(prefers-reduced-motion:reduce){.success115,.success-icon115,.success-icon115 path{animation:none}}
+.success115{text-align:center;display:grid;gap:12px;justify-items:center;padding:12px 0 4px;animation:success-in115 .25s ease-out both}.success115 h2,.success115 p{margin:0}.success115 p{color:var(--muted)}.success115 button{width:100%}.success-icon115{width:76px;height:76px;border-radius:50%;background:#e6f8f1;color:#10a675;display:grid;place-items:center;animation:success-in115 .35s ease-out both}.success-icon115 svg{width:42px;height:42px}.success-icon115 path{stroke-dasharray:48;stroke-dashoffset:0;animation:success-check115 .5s ease-out both}.success115 .another115{background:#2563eb;color:white}@keyframes success-in115{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:scale(1)}}@keyframes success-check115{from{stroke-dashoffset:48}to{stroke-dashoffset:0}}@media(prefers-reduced-motion:reduce){.success115,.success-icon115,.success-icon115 path{animation:none}}
+
+.log-meter{display:grid;gap:9px;padding:12px 0;min-width:0}
+.log-meter>div:first-child{display:flex;justify-content:space-between;gap:12px;overflow-wrap:anywhere}
+.log-meter small{color:var(--muted)}
+.log-track{height:12px;border-radius:20px;background:rgba(135,150,165,.23);overflow:hidden}
+.log-track i{display:block;height:100%;background:linear-gradient(90deg,#80bd39,#b7da55);transform-origin:left;border-radius:inherit}
+.success115 .another115{border-radius:32px;min-height:48px;box-shadow:0 5px 14px #2563eb30}
+.success-icon115{position:relative;margin:10px}
+@media(prefers-reduced-motion:no-preference){
+.log-track i{animation:meterFill .38s ease-out;transition:transform .25s}
+@keyframes meterFill{from{transform:scaleX(0)}}
+.success-icon115:before,.success-icon115:after{content:"";position:absolute;inset:0;border:2px solid #10b981;border-radius:50%;animation:halo .85s ease-out both;pointer-events:none}
+.success-icon115:after{animation-delay:.21s}
+@keyframes halo{from{opacity:.48;transform:scale(.85)}to{opacity:0;transform:scale(1.5)}}
+.success-icon115 path{stroke-dasharray:22;animation:drawTick .38s ease-out .14s both}
+@keyframes drawTick{from{stroke-dashoffset:22}to{stroke-dashoffset:0}}
+.success115>:is(h2,p,button){animation:rise116 .26s ease-out .12s both}
+.success115 p{animation-delay:.18s}.success115 button{animation-delay:.24s}
+@keyframes rise116{from{opacity:0;transform:translateY(8px)}}
+}
