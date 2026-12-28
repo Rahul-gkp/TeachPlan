@@ -12,6 +12,7 @@
     const [session,change]=R.useState(storage),[data,show]=R.useState(null),[busy,wait]=R.useState(!!session);
     const [alert,warn]=R.useState(""),[pending,setPending]=R.useState([]),[notice,note]=R.useState("");
     const [online,setOnline]=R.useState(navigator.onLine),[updating,spin]=R.useState(false),[sending,send]=R.useState("");
+    const [receipts,setReceipts]=R.useState({});
     const [refreshKey,bump]=R.useState(0),[lastTime,stamp]=R.useState(null),[opened,ready]=R.useState(false);
     const state=R.useRef({user:session,data:null,sync:false,generation:0,serial:0,canStore:false}).current;
     function apply(w,cache=true) {
@@ -34,7 +35,7 @@
         }
       }
       state.generation++;state.serial++;state.user=null;state.data=null;state.sync=false;state.refreshTask=null;state.more=false;
-      credentials(null);change(null);show(null);wait(false);spin(false);setPending([]);stamp(null);send("");note("");ready(false);
+      credentials(null);change(null);show(null);wait(false);spin(false);setPending([]);stamp(null);send("");note("");ready(false);setReceipts({});
       warn(expired?t("Sign in again to continue. Unsent classes are kept for the same account.","दोबारा साइन इन करें। बाकी कक्षाएँ इसी खाते में हैं।"):"");
     }
     function refresh(force=false) {
@@ -67,6 +68,10 @@
         if(seq===state.serial){spin(false);wait(false)}
       }
     }
+    function receipt(key,status){
+      setReceipts(previous=>{const next={...previous};delete next[key];next[key]=status;
+        const keys=Object.keys(next);for(const old of keys.slice(0,Math.max(0,keys.length-100)))delete next[old];return next;});
+    }
     async function queued(user=state.user) {
       if(!user?.owner||!state.canStore)return [];
       const rows=await disk.list(user.owner+"pending.");
@@ -94,6 +99,7 @@
             if(!result?.plan?.id||result.plan.id!==row.req.id)throw Error(t("Missing class confirmation. Review the entry."));
             if(result.video)video=true;
             await disk.remove(row.key);saved++;
+            if(gen===state.generation)receipt(row.key,"confirmed");
           }catch(e){
             if(gen!==state.generation)return;
             if(e.expired){exit(true);return}
@@ -106,13 +112,15 @@
       } catch(e){if(gen===state.generation)warn(e.message)}
       finally{
         if(gen===state.generation){
-          send("");state.sync=false;
-          if(state.more){state.more=false;void flush()}
           await queued(user).catch(()=>{});
-          if(saved&&gen===state.generation){
+          if(gen!==state.generation)return;
+          send("");state.sync=false;
+          const more=state.more;state.more=false;
+          if(saved){
             note(video?t("Class saved in Sheets. Video request recorded.","कक्षा सहेजी गई। वीडियो अनुरोध दर्ज हुआ।"):t("Class saved in Sheets.","कक्षा शीट में सहेजी गई।"));
             void refresh();
           }
+          if(more)void flush();
         }
       }
     }
@@ -137,18 +145,19 @@
       if(user!==state.user)return;
       setPending(prev=>[...prev.filter(x=>x.key!==key),row]);
       note(t("Saved on this device. Waiting for Sheets confirmation.","डिवाइस पर सेव हुआ। शीट की पुष्टि बाकी है।"));
-      if(navigator.onLine&&typeof onStored==="function")onStored();
-      if(navigator.onLine&&!state.sync){
-        await flush(true);
-        if(user===state.user){const remaining=await queued(user);if(!remaining.some(r=>r.key===key))return {queued:false};}
-      }else if(state.sync)state.more=true;
-      return {queued:true};
+      receipt(key,"queued");
+      if(typeof onStored==="function")onStored(key);
+      // Release the form after IndexedDB commits. Sheets delivery is asynchronous.
+      if(navigator.onLine&&!state.sync)void flush();
+      else if(state.sync)state.more=true;
+      return {queued:true,key};
     }
     async function resolve(row,drop=false,distinct=false) {
       if(state.sync||!state.user||!row.key.startsWith(state.user.owner+"pending."))return;
       if(drop){
         if(!confirm(t("Remove this unsent copy from this device? A class already in Sheets will be kept.","इस डिवाइस से बिना भेजी कॉपी हटाएँ? शीट में सहेजा डेटा रहेगा।")))return;
         await disk.remove(row.key);
+        receipt(row.key,"removed");
       }else{
         if(distinct&&row.duplicate){
           if(!confirm(t("Confirm this is a separate lecture?","क्या यह अलग लेक्चर है?")))return;
@@ -208,7 +217,7 @@
       const timer=setTimeout(()=>note(""),5200);
       return ()=>clearTimeout(timer);
     },[notice]);
-    return {data,busy,session,updating,online,notice,alert,opened,lastTime,refreshKey,pending,sending,login,save,refresh,resolve,exit,
+    return {data,busy,session,updating,online,notice,alert,opened,lastTime,refreshKey,pending,sending,receipts,login,save,refresh,resolve,exit,
       owner:session?.owner,remember:!!(session?.keep&&state.canStore),warn};
   }
   TP.useSession=useSession;

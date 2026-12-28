@@ -5,7 +5,8 @@
   const valid=a=>!a.archived;
   function choose(data,options,last) {
     const {plan,topic,mode}=options;
-    const rows=data.assignments.filter(a=>valid(a)||a.id===plan?.assignment_id);
+    const rows=data.assignments.filter(a=>(valid(a)&&data.batches.some(b=>b.id===a.batch_id&&!b.archived)&&
+      (data.profile.role!=="teacher"||a.teacher_id===data.profile.id&&(!data.profile.subject_id||a.subject_id===data.profile.subject_id)))||a.id===plan?.assignment_id);
     const mine=rows.filter(a=>!topic||(a.batch_id===topic.batch_id && a.subject_id===topic.subject_id));
     const assigned=rows.find(a=>a.id===plan?.assignment_id) || mine.find(a=>a.id===last) || (mine.length===1?mine[0]:null);
     const when=dateNow();
@@ -17,11 +18,12 @@
       time:TP.toLocal(plan?.actual_at)||when, planned:TP.toLocal(plan?.planned_at)||when,
       rescheduled:TP.toLocal(plan?.rescheduled_at)||TP.localDay(1)+"T"+when.slice(11)};
   }
-  function ClassForm({data,options,save,close,owner,remember}) {
+  function ClassForm({data,options,save,close,owner,remember,pendingRows=[],receipts={},sending="",online=navigator.onLine}) {
     const {plan,mode,topic}=options;
     const scope=owner+"draft."+data.session.id+"."+(plan?.id||topic?.id||mode||"log");
-    const last=options.fresh?null:TP.read(owner+"last."+data.session.id);
-    const [initial]=R.useState(()=>{const v=choose(data,options,last);return options.fresh?{...v,assignment:"",teacher:data.profile.role==="teacher"?data.profile.id:""}:v});
+    const last=remember&&(!options.fresh||data.profile.role==="teacher")?TP.read(owner+"last."+data.session.id):null;
+    const recentKey=owner+"recent-batches."+data.session.id;
+    const [initial]=R.useState(()=>{const v=choose(data,options,last);return options.fresh&&data.profile.role!=="teacher"?{...v,assignment:"",teacher:""}:v});
     const [draft]=R.useState(()=>remember&&!options.fresh?TP.read(scope):null);
     const isDraft=!!draft && draft.version===initial.version && draft.original===initial.original;
     const [form,set]=R.useState(()=>({... (isDraft?draft:initial), ...(mode==="log"||mode==="finish"?{status:"completed"}:{})}));
@@ -30,7 +32,7 @@
     const [choice,pick]=R.useState(mode==="log"||mode==="finish"?null:isDraft?draft.choice??null:null);
     const [accepted,accept]=R.useState(false);
     const [confirmation,setConfirmation]=R.useState(null), [response,setResponse]=R.useState(null);
-    const [topicOpen,setTopicOpen]=R.useState(false);
+    const [topicOpen,setTopicOpen]=R.useState(false),[moreTopics,setMoreTopics]=R.useState(false);
     const working=R.useRef(false);
     const admin=data.profile.role==="manager";
     const quick=mode==="log"||mode==="finish"||(mode==="edit"&&["completed","partial"].includes(plan?.status));
@@ -43,6 +45,7 @@
         (!subject||subject===a.subject_id)&&data.teachers.some(v=>v.id===a.teacher_id&&!v.archived)||a.id===plan?.assignment_id);
     });
     const a=assignments.find(a=>a.id===form.assignment);
+    const batchChips=TP.uxOrder(assignments.map(a=>a.id),[form.assignment,...(remember&&Array.isArray(TP.read(recentKey))?TP.read(recentKey):[])]).slice(0,6).map(id=>assignments.find(a=>a.id===id));
     const topics=a?TP.topics(data,a.batch_id,a.subject_id):[];
     const recent=a?data.plans.filter(p=>p.assignment_id===a.id && ["completed","partial"].includes(p.status) && (p.actual_topic||p.planned_topic)).reduce((best,p)=>!best||String(p.actual_at||p.planned_at)>String(best.actual_at||best.planned_at)?p:best,null):null;
     const recentTopic=recent&&topics.find(r=>r.id===recent.syllabus_id);
@@ -55,7 +58,7 @@
     function topicChanged(e){
       const name=e.target.value;
       const matches=topics.filter(r=>TP.title(r)===name||r.topic===name);
-      change({manual:name,topic:matches.length===1?matches[0].id:""});setTopicOpen(true);
+      change({manual:name,topic:matches.length===1?matches[0].id:""});setMoreTopics(false);setTopicOpen(true);
     }
     const taught=quick||["completed","partial"].includes(form.status);
     const scheduled=data.plans.filter(p=>a && p.assignment_id===a.id && !plan &&
@@ -68,8 +71,9 @@
       if(remember&&!TP.write(scope,updated))warn(t("Draft could not be stored on this device.","ड्राफ्ट सहेजा नहीं जा सका।"));
     };
     function resetAssignment(id,teacher=form.teacher) {
-      pick(null);setTopicOpen(false);
+      pick(null);setTopicOpen(false);setMoreTopics(false);
       change({teacher,assignment:id,choice:null,topic:null,manual:"",actual:"",note:""});
+      if(id&&remember&&mode==="log"&&data.profile.role==="teacher")TP.write(owner+"last."+data.session.id,id);
     }
     function applyPlan(id) {
       pick(id);
@@ -97,7 +101,7 @@
         video:taught&&form.video};
       const req={session:data.session.id,id:selectedPlan?.id||form.id,original:selectedPlan?.id||"",
         version:selectedPlan?.version||0,record};
-      if(quick){setConfirmation(req);return;}
+      if(quick&&(admin||mode!=="log")){setConfirmation(req);return;}
       await deliver(req);
     }
     async function deliver(req){
@@ -105,21 +109,62 @@
       const record=req.record;
       setConfirmation(null);working.current=true;wait(true);warn("");
       try{
-        let result;
-        try{result=await save(req)}catch(e){
+        let result,cleared=false;
+        function stored(){
+          if(cleared)return;
+          cleared=true;
+          TP.write(scope,null);
+          if(remember){
+            TP.write(owner+"last."+data.session.id,a.id);
+            const old=TP.read(recentKey);
+            TP.write(recentKey,[...new Set([a.id,...(Array.isArray(old)?old:[])])].slice(0,8));
+          }
+          if(quick)TP.tapFeedback();
+        }
+        try{result=await save(req,quick?(key)=>{stored();setResponse({ok:true,queued:true,key,syncing:online})}:undefined)}catch(e){
           if(!e.duplicate||!confirm(t("A similar lecture exists. Save as a separate class?","ऐसा ही लेक्चर मौजूद है। अलग कक्षा सहेजें?")))throw e;
           result=await save({...req,record:{...record,distinct:true}});
         }
-        TP.write(scope,null);if(remember)TP.write(owner+"last."+data.session.id,a.id);
-        if(quick)setResponse({ok:true,queued:result?.queued===true});else close();
+        stored();
+        if(quick)setResponse({ok:true,queued:result?.queued===true,key:result?.key});else close();
       } catch(err){warn(err.message);if(quick)setResponse({ok:false,message:err.message})}
       finally{working.current=false;wait(false)}
     }
     const heading=mode==="plan"?t("Plan a class","कक्षा की योजना"):mode==="start"?t("Start a class"):mode==="finish"?t("Finish class"):plan?t("Update class","कक्षा बदलें"):t("Log a class");
     const planningEdit=mode==="edit" && ["planned","rescheduled","running","cancelled"].includes(plan?.status);
     const label=mode==="start"?t("Start class"):mode==="finish"?t("Finish class"):plan?t("Save changes","बदलाव सहेजें"):t("Submit class");
-    if(response?.ok&&!response.queued)return h(Modal,{title:t("Submission successful","सबमिशन सफल"),close},
-      h("div",{className:"success115",role:"status"},h("div",{className:"success-icon115","aria-hidden":true},h("svg",{viewBox:"0 0 24 24",fill:"none"},h("path",{d:"M5 13l4 4L19 7",stroke:"currentColor",strokeWidth:3,strokeLinecap:"round",strokeLinejoin:"round"}))),h("h2",null,t("Thanks!","धन्यवाद!")),h("p",null,t("Your response has been submitted successfully.","आपका जवाब सफलतापूर्वक दर्ज हुआ।")),btn(t("Submit other response","एक और कक्षा दर्ज करें"),()=>options.another?.(),"primary another115"),btn(t("Back to dashboard","डैशबोर्ड पर वापस"),()=>options.dashboard?options.dashboard():close(),"link")));
+    if(quick&&(response||busy)){
+      const waiting=!response, failed=response?.ok===false, key=response?.key;
+      const row=key&&pendingRows.find(r=>r.key===key);
+      const confirmed=response?.ok&&(!response.queued||receipts[key]==="confirmed");
+      const removed=receipts[key]==="removed";
+      const review=!confirmed&&!!row?.review;
+      const syncing=!waiting&&!confirmed&&!review&&!removed&&(key?sending===key:response?.syncing);
+      const status=failed?"failed":waiting?"saving":confirmed?"confirmed":removed?"removed":review?"review":syncing?"syncing":"queued";
+      const caption=failed?t("Submission failed","कक्षा जमा नहीं हुई"):confirmed?t("Thanks!","धन्यवाद!"):waiting?t("Saving class…","कक्षा सहेज रहे हैं…"):
+        review?t("Needs review","जाँच आवश्यक"):removed?t("Local copy removed","स्थानीय कॉपी हटाई गई"):t("Saved on device","डिवाइस पर सहेजा गया");
+      const detail=failed?response.message:confirmed?t("Your response has been submitted successfully.","आपका जवाब सफलतापूर्वक दर्ज हुआ।"):
+        waiting?t("Please keep this screen open.","कृपया यह स्क्रीन खुली रखें।"):
+        review?t("Sheets has not confirmed this class. Open the dashboard to review or retry.","शीट ने पुष्टि नहीं की। डैशबोर्ड पर जाँचें या पुनः कोशिश करें।"):
+        removed?t("This local copy was removed. Check your class report for the final status.","स्थानीय कॉपी हट गई। अंतिम स्थिति रिपोर्ट में देखें।"):
+        syncing?t("Syncing with Sheets. You can log another class now.","शीट से सिंक हो रहा है। आप अगली कक्षा दर्ज कर सकते हैं।"):
+        !online?t("Waiting for Sheets confirmation. Sync will resume when you reconnect.","शीट की पुष्टि बाकी है। ऑनलाइन होते ही सिंक होगा।"):
+        t("Waiting for Sheets confirmation. Your class is queued for sync.","शीट की पुष्टि बाकी है। कक्षा सिंक कतार में है।");
+      const icon=confirmed?h("svg",{viewBox:"0 0 24 24",width:28,height:28,fill:"none"},h("path",{d:"M5 13l5 5L20 6",stroke:"currentColor",strokeWidth:3,strokeLinecap:"round",strokeLinejoin:"round"})):
+        waiting||syncing?null:review||removed||failed?"!":"↑";
+      return h(Modal,{key:"receipt",title:caption,close:waiting?()=>{}:failed?()=>setResponse(null):close,receipt:true},
+        h("div",{className:"tp-receipt", "data-state":status},
+          !waiting&&h("button",{type:"button",className:"tp-receipt-close","aria-label":t("Close","बंद करें"),onClick:failed?()=>setResponse(null):close},
+            h("svg",{viewBox:"0 0 24 24",width:18,height:18,fill:"none","aria-hidden":true},h("path",{d:"M6 6l12 12M18 6L6 18",stroke:"currentColor",strokeWidth:2,strokeLinecap:"round"}))),
+          h("div",{role:"status","aria-live":"polite","aria-atomic":"true"},
+            h("div",{className:"tp-receipt-icon","aria-hidden":true},icon),
+            h("h2",null,caption),h("p",null,detail),
+            confirmed&&h("span",{className:"tp-receipt-state"},t("Confirmed in Google Sheets","Google Sheets में पुष्टि हुई")),
+            !waiting&&!failed&&!confirmed&&!removed&&h("span",{className:"tp-receipt-state"},review?t("Action required","कार्रवाई आवश्यक"):t("Sheets confirmation pending","शीट की पुष्टि बाकी है"))),
+          !waiting&&h("div",{className:"tp-receipt-actions"},
+            failed?btn(t("Back to form","फॉर्म पर वापस"),()=>setResponse(null),"primary tp-receipt-primary"):review||removed?null:btn(t("Submit other response","एक और कक्षा दर्ज करें"),()=>options.another?.(),"primary tp-receipt-primary"),
+            !failed&&btn(t("Back to dashboard","डैशबोर्ड पर वापस"),()=>options.dashboard?options.dashboard():close(),"secondary tp-receipt-secondary"))));
+    }
     if(response)return h(Modal,{title:response.ok?(response.queued?t("Saved on device"):t("Class submitted")):t("Submission failed"),close:()=>response.ok?close():setResponse(null)},h("p",{role:"status"},response.ok?(response.queued?t("Waiting for Sheets confirmation. Your class is queued for sync."):t("Class saved in Sheets.")):response.message),btn(response.ok?t("Submit other response","एक और कक्षा दर्ज करें"):t("Back to form"),()=>response.ok?options.another?.():setResponse(null),"primary"),response.ok&&btn(t("Back to dashboard","डैशबोर्ड पर वापस"),()=>options.dashboard?options.dashboard():close(),"link"));
     if(confirmation)return h(Modal,{title:t("Confirm submission"),close:()=>setConfirmation(null)},h("p",null,TP.name(data.teachers,a.teacher_id)+" · "+TP.name(data.batches,a.batch_id)+" · "+TP.name(data.subjects,a.subject_id)),h("p",null,title+" · "+form.lectures+" lectures"),scheduled.length>0&&h("p",null,t("This batch has an open class. This will log a separate class.")),h("div",{className:"actions"},btn(t("Cancel"),()=>setConfirmation(null),"secondary"),btn(t("Confirm"),()=>deliver(confirmation),"primary")));
     return h(Modal,{title:heading,close:()=>!busy&&close()},h("form",{onSubmit:submit,className:"lesson-form"+(quick?" seven":"")},
@@ -133,10 +178,21 @@
             onChange:e=>{const row=assignments.find(b=>b.id===e.target.value);resetAssignment(row?.id||"",row?.teacher_id||form.teacher)}}),
           field(t("Subject"),{readOnly:true,value:TP.name(data.subjects,a?.subject_id||(admin?subjects.get(form.teacher):data.profile.subject_id))})),
         
+        mode==="log"&&batchChips.length>0&&h("div",{className:"ux-batch-chips",role:"group","aria-label":t("Quick batches","बैच जल्दी चुनें")},
+          batchChips.map(row=>btn(TP.name(data.batches,row.batch_id),()=>{if(row.id!==a?.id)resetAssignment(row.id,row.teacher_id)},"secondary small",{
+            key:row.id,"aria-pressed":row.id===a?.id,title:TP.name(data.subjects,row.subject_id)}))),
         h("div",{className:"topic-picker"},
           field(t("Class topic","कक्षा का विषय"),{required:true,maxLength:300,value:topicText,placeholder:t("Search or type topic"),onFocus:()=>setTopicOpen(true),onChange:topicChanged}),
           h("div",{className:"actions"},btn(t("Choose topic"),()=>setTopicOpen(v=>!v),"secondary small"),btn(t("Clear topic"),()=>{change({topic:"",manual:""});setTopicOpen(true)},"link small")),
-          topicOpen&&h("div",{className:"topic-options"},topics.filter(r=>subject||!form.manual||TP.title(r).toLowerCase().includes(form.manual.toLowerCase())).map(r=>btn(TP.title(r),()=>{change({topic:r.id,manual:r.topic});setTopicOpen(false)},"secondary small",{key:r.id})),!topics.length&&h("small",null,t("No syllabus topics available. Type a topic manually."))))):
+          topicOpen&&(()=>{
+            const query=subject?"":form.manual.trim().toLowerCase();
+            const rows=topics.filter(r=>!query||TP.title(r).toLowerCase().includes(query)||r.topic.toLowerCase().includes(query));
+            const byId=new Map(rows.map(r=>[r.id,r]));
+            const ranked=TP.uxOrder([...byId.keys()],[recentTopic?.id,suggested?.id]).map(id=>byId.get(id));
+            return h("div",{className:"topic-options"},ranked.slice(0,moreTopics?ranked.length:24).map(r=>btn(TP.title(r),()=>{change({topic:r.id,manual:r.topic});setTopicOpen(false);setMoreTopics(false)},"secondary small",{key:r.id,"aria-pressed":r.id===selected})),
+              !moreTopics&&ranked.length>24&&btn(t("Show all matching topics","सभी मिलते विषय")+" ("+ranked.length+")",()=>setMoreTopics(true),"link small"),
+              !ranked.length&&h("small",null,t("No matching syllabus topic. You can type a topic manually.","कोई मिलान नहीं। विषय खुद लिख सकते हैं।")));
+          })())):
       h(R.Fragment,null,admin&&h(Select,{label:t("Teacher"),rows:data.teachers.filter(r=>r.role==="teacher" && valid(r)),required:true,value:form.teacher,
         onChange:e=>{const id=e.target.value, rows=data.assignments.filter(a=>a.teacher_id===id&&valid(a));resetAssignment(rows.length===1?rows[0].id:"",id)}}),
       h(Select,{label:t("Batch and subject","बैच और विषय"),rows:assignments,required:true,value:form.assignment,
@@ -158,22 +214,16 @@
         btn(t("Reschedule","समय बदलें"),()=>change({status:"rescheduled"}),"secondary small"),
         btn(t("Cancel planned class","कक्षा रद्द करें"),()=>change({status:"cancelled"}),"secondary small"),
         h("small",null,t(TP.status[form.status])))),
-      quick&&subject&&h("section",{className:"hint-panel quick-progress","aria-label":t("Chapter progress","अध्याय की प्रगति")},
-        h("strong",null,t("Chapter progress","अध्याय की प्रगति")),
-        (()=>{
-          const chapter=topics.filter(r=>subject.chapter?r.chapter===subject.chapter:r.id===subject.id);
-          const ids=new Set(chapter.map(r=>r.id));
-          const target=chapter.reduce((sum,r)=>sum+(Number(r.planned_lectures)||0),0);
-          const taken=data.progress.reduce((sum,r)=>sum+(ids.has(r.syllabus_id)?Number(r.lectures_taken)||0:0),0);
-          const previous=ids.has(plan?.syllabus_id)&&["completed","partial"].includes(plan.status)?Number(plan.lectures_taken)||0:0;
-          const next=Math.max(0,taken-previous+Math.max(0,Number(form.lectures)||0));
-          if(target<=0)return h("small",null,t("No syllabus target linked","लेक्चर लक्ष्य उपलब्ध नहीं है"));
-          const pct=n=>Math.min(100,Math.round(n/target*100));
-          return h(R.Fragment,null,h("div",{className:"quick-progress-stats"},
-            [[t("Planned","नियोजित"),target],[t("Completed","पूर्ण"),taken],[t("Remaining","शेष"),Math.max(0,target-taken)]].map(([label,value])=>h("div",{key:label},h("small",null,label),h("strong",null,value)))),
-            h("div",{className:"quick-progress-track",role:"progressbar","aria-label":t("Chapter progress","अध्याय की प्रगति"),"aria-valuenow":pct(taken),"aria-valuemin":0,"aria-valuemax":100},h("span",{style:{transform:`scaleX(${pct(taken)/100})`}})),
-            h("div",{className:"quick-progress-track projected115",role:"progressbar","aria-label":t("After saving","सहेजने के बाद"),"aria-valuenow":pct(next),"aria-valuemin":0,"aria-valuemax":100},h("span",{style:{transform:`scaleX(${pct(next)/100})`}})),h("small",null,t("After saving","सहेजने के बाद")));
-        })()),
+      quick&&subject&&(()=>{
+        const total=Number(subject.planned_lectures);
+        if(!(total>0))return null;
+        const count=Number(data.progress.find(row=>row.syllabus_id===subject.id)?.lectures_taken)||0;
+        const ratio=Math.max(0,Math.min(1,count/total)), pct=Math.round(100*ratio);
+        return h("section",{className:"lecture-meter log-meter119"},
+          h("div",null,h("strong",null,subject.topic),h("b",null,pct+"%")),
+          h("progress",{key:subject.id,role:"progressbar","aria-label":subject.topic,"aria-valuemin":0,"aria-valuemax":100,"aria-valuenow":pct,value:Math.max(0,Math.min(count,total)),max:total}),
+          h("small",null,t(count+" of "+total+" lectures completed",total+" में से "+count+" लेक्चर पूरे")));
+      })(),
       taught&&h(R.Fragment,null,
 
         h("div",{className:"take-row"},

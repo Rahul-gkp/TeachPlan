@@ -1,16 +1,16 @@
 // Increment BUILD with each release. Account data and API calls never enter this cache.
-const BUILD="11.1.9";
+const BUILD="11.1.12";
 const prefix="TeachPlan-shell-"+self.registration.scope+"-";
 const current=prefix+BUILD;
 const base=self.registration.scope;
-const paths=["./","index.html","config.js","assets/react.js","assets/base.css","assets/v11.css","assets/momentum.jpg",
-  "assets/icon-192.png","assets/icon-512.png","manifest.webmanifest","core.js","workspace-v118.js","session.js","classes-v119.js",
-  "reports-v119.js","insights.js","app.js","assets/smart.css","assets/layout-v119.css","assets/receipt-v118.css","dashboard.js","export-worker.js"].map(s=>new URL(s,base).href);
+const paths=["./","index.html","config.js","assets/react.js","assets/app-v1112.css","assets/momentum.jpg",
+  "assets/icon-192.png","assets/icon-512.png","manifest.webmanifest","core.js","workspace-v1112.js","ux-v1111.js","session-v1112.js","classes-v1112.js",
+  "reports-v119.js","insights.js","app-v1112.js","dashboard-v1111.js","dashboard-widgets-v1111.js","export-worker.js"].map(s=>new URL(s,base).href);
 const optional=new Set(["assets/excel.js","tools.js","hi.js"].map(s=>new URL(s,base).href));
 self.addEventListener("install",event=>event.waitUntil((async()=>{
   const cache=await caches.open(current);
   await cache.addAll(paths.map(url=>new Request(url,{cache:"reload"})));
-  await self.skipWaiting();
+  // A new release waits until all tabs using the old worker have closed.
 })()));
 self.addEventListener("activate",event=>event.waitUntil((async()=>{
   await Promise.all((await caches.keys()).filter(k=>k.startsWith(prefix)&&k!==current).map(k=>caches.delete(k)));

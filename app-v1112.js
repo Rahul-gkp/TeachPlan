@@ -44,6 +44,8 @@
     const [compact,density]=R.useState(()=>TP.read(owner+"compact")===true);
     const touch=R.useRef(null);
     const [pull,showPull]=R.useState(false);
+    const [upgrade,upgradeReady]=R.useState(!!window.tpUpgradeReady);
+    R.useEffect(()=>{const changed=()=>upgradeReady(!!window.tpUpgradeReady);window.addEventListener("tp-upgrade-ready",changed);return ()=>window.removeEventListener("tp-upgrade-ready",changed)},[]);
     const [initial,filter]=R.useState({}),[installed,offer]=R.useState(window.tpInstallPrompt);
     const labels={dashboard:t("Dashboard"),plans:t("Class plans"),syllabus:t("Syllabus"),setup:t("Manage setup")};
     const tabs=Object.keys(labels).filter(k=>admin||k!=="setup");
@@ -97,7 +99,7 @@
         h("div",{className:"brand"},h("span",{className:"tp-logo",role:"img","aria-label":"Momentum"})),
         btn(narrow?"»":"«  "+t("Collapse","छोटा करें"),()=>{collapse(!narrow);TP.write("narrow",!narrow)},"fold111",{"aria-label":t("Toggle sidebar","साइडबार बदलें")}),h("nav",{"aria-label":t("Workspace")},tabs.map(k=>h("button",{key:k,title:labels[k],"aria-label":labels[k],className:tab===k?"active":"",onClick:()=>go(k),"aria-current":tab===k?"page":undefined},
           h("span",{className:"nav-glyph"},h(TP.Icon,{name:k})),labels[k]))),
-        h("div",{className:"side-foot"},h("strong",null,"TeachPlan"),h("small",null,"V11.1.11 · "+t(data.session.name)))),
+        h("div",{className:"side-foot"},h("strong",null,"TeachPlan"),h("small",null,"V11.1.12 · "+t(data.session.name)))),
       h("main",{className:"workspace",onTouchStart:touchStart,onTouchMove:touchMove,onTouchEnd:touchEnd,onTouchCancel:()=>{touch.current=null;showPull(false)}},
         pull&&h("div",{className:"ux-pull",role:"status"},t("Pull down to refresh","रीफ्रेश के लिए नीचे खींचें")),
         h("div",{className:"topbar"},
@@ -121,7 +123,9 @@
           lastTime&&h("span",null,t("Last checked","आखिरी जाँच")+" "+(TP.day(new Date(lastTime).toISOString())!==TP.dayNow()?TP.formatDate(lastTime)+" ":"")+serverTime+" IST"),
           h("span",{className:"ux-sync","aria-live":"polite",role:"status"},ctx.sending?t("Syncing…","सिंक हो रहा है…"):pending.length?pending.length+" "+t("pending sync","सिंक बाकी"):online?(ctx.opened?t("No pending sync","सिंक बाकी नहीं"):t("Checking sync…","सिंक जाँच रहे हैं…")):t("Offline","ऑफलाइन")),
           !remember&&h("span",null,t("Online saves only","केवल ऑनलाइन सेव")),
-          !online&&h("span",null,t("Showing cached data","सहेजा डेटा दिख रहा है"))),
+          !online&&h("span",null,t("Showing cached data","सहेजा डेटा दिख रहा है")),
+          h("span",null,"V11.1.12")),
+        upgrade&&h("p",{className:"notice",role:"status"},t("Update ready. After saving your classes, close every TeachPlan tab or installed app window, then reopen.","अपडेट तैयार है। कक्षाएँ सहेज कर TeachPlan की सभी टैब और ऐप विंडो बंद करें और फिर खोलें।")),
         alert&&h("p",{role:"alert"},alert),
         notice&&h("p",{className:"notice",role:"status"},notice),
         h(Queue,{ctx}),
@@ -136,7 +140,7 @@
           t("This clears cached classes and drafts on this device.","इस डिवाइस के कैश और ड्राफ्ट साफ़ हो जाएँगे।")),
         h("div",{className:"actions"},btn(t("Cancel"),()=>popup("")),btn(t("Sign out"),()=>ctx.exit(),"primary",{disabled:!!pending.length||!!ctx.sending}))),
       tool&&h(TP.Tool,{...tool,key:tool.kind,ctx,manage,batches,report:q=>{display(null);report(q)},close:()=>display(null)}),
-      form&&h(TP.ClassForm,{data,key:form.fresh||"class",options:{...form,another:()=>open({mode:"log",fresh:TP.id()}),dashboard:()=>{open(null);select("dashboard")}},owner,remember,save:ctx.save,close:()=>open(null)}));
+      form&&h(TP.ClassForm,{data,key:form.fresh||"class",options:{...form,another:()=>open({mode:"log",fresh:TP.id()}),dashboard:()=>{open(null);select("dashboard")}},owner,remember,save:ctx.save,pendingRows:ctx.pending,receipts:ctx.receipts,sending:ctx.sending,online:ctx.online,close:()=>open(null)}));
   }
   function Home({ctx,admin,open,canEdit,batches,manage,report}) {
     const {data:d}=ctx, s=d.stats;
@@ -193,5 +197,11 @@
   TPReact.root(document.getElementById("app")).render(allowed?h(Launch):h("p",null,t("Open TeachPlan directly to continue.")));
   window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();window.tpInstallPrompt=e;window.dispatchEvent(new Event("tp-install"))});
   if("serviceWorker" in navigator && window.isSecureContext)
-    navigator.serviceWorker.register("./sw.js",{scope:"./",updateViaCache:"none"}).catch(()=>console.warn("TeachPlan offline shell unavailable."));
+    navigator.serviceWorker.register("./sw.js",{scope:"./",updateViaCache:"none"}).then(reg=>{
+      const announce=()=>{if(reg.waiting&&navigator.serviceWorker.controller){window.tpUpgradeReady=true;window.dispatchEvent(new Event("tp-upgrade-ready"));}};
+      announce();
+      reg.addEventListener("updatefound",()=>{const worker=reg.installing;worker?.addEventListener("statechange",announce)});
+      let checked=Date.now();
+      document.addEventListener("visibilitychange",()=>{if(!document.hidden&&navigator.onLine&&Date.now()-checked>900000){checked=Date.now();reg.update().catch(()=>{})}});
+    }).catch(()=>console.warn("TeachPlan offline shell unavailable."));
 })();
