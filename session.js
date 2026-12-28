@@ -128,7 +128,10 @@
       if(user!==state.user)return;
       setPending(prev=>[...prev.filter(x=>x.key!==key),row]);
       note(t("Saved on this device. Waiting for Sheets confirmation.","डिवाइस पर सेव हुआ। शीट की पुष्टि बाकी है।"));
-      flush(true);
+      if(navigator.onLine&&!state.sync){
+        await flush(true);
+        if(user===state.user){const remaining=await queued(user);if(!remaining.some(r=>r.key===key))return {queued:false};}
+      }else flush(true);
       return {queued:true};
     }
     async function resolve(row,drop=false,distinct=false) {

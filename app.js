@@ -71,7 +71,7 @@
         h("div",{className:"brand"},h("span",{className:"tp-logo",role:"img","aria-label":"Momentum"})),
         btn(narrow?"»":"«  "+t("Collapse","छोटा करें"),()=>{collapse(!narrow);TP.write("narrow",!narrow)},"fold111",{"aria-label":t("Toggle sidebar","साइडबार बदलें")}),h("nav",{"aria-label":t("Workspace")},tabs.map(k=>h("button",{key:k,title:labels[k],"aria-label":labels[k],className:tab===k?"active":"",onClick:()=>go(k),"aria-current":tab===k?"page":undefined},
           h("span",{className:"nav-glyph"},h(TP.Icon,{name:k})),labels[k]))),
-        h("div",{className:"side-foot"},h("strong",null,"TeachPlan"),h("small",null,"V11.1.4 · "+t(data.session.name)))),
+        h("div",{className:"side-foot"},h("strong",null,"TeachPlan"),h("small",null,"V11.1.5 · "+t(data.session.name)))),
       h("main",{className:"workspace"},
         h("div",{className:"topbar"},
           h(TP.Identity,{name:data.profile.name,role:admin?t("Admin"):t("Teacher")}),
@@ -108,7 +108,7 @@
           t("This clears cached classes and drafts on this device.","इस डिवाइस के कैश और ड्राफ्ट साफ़ हो जाएँगे।")),
         h("div",{className:"actions"},btn(t("Cancel"),()=>popup("")),btn(t("Sign out"),()=>ctx.exit(),"primary",{disabled:!!pending.length||!!ctx.sending}))),
       tool&&h(TP.Tool,{...tool,key:tool.kind,ctx,manage,batches,report:q=>{display(null);report(q)},close:()=>display(null)}),
-      form&&h(TP.ClassForm,{data,options:form,owner,remember,save:ctx.save,close:()=>open(null)}));
+      form&&h(TP.ClassForm,{data,key:form.fresh||"class",options:{...form,another:()=>open({mode:"log",fresh:TP.id()}),dashboard:()=>{open(null);select("dashboard")}},owner,remember,save:ctx.save,close:()=>open(null)}));
   }
   function Home({ctx,admin,open,canEdit,batches,manage,report}) {
     const {data:d}=ctx, s=d.stats;
