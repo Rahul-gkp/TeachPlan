@@ -1,5 +1,5 @@
 // Increment BUILD with each release. Account data and API calls never enter this cache.
-const BUILD="12.1-syllabus-fix1";
+const BUILD="12.1-syllabus-import-class-filter2";
 const prefix="TeachPlan-shell-"+self.registration.scope+"-";
 const current=prefix+BUILD;
 const base=self.registration.scope;
