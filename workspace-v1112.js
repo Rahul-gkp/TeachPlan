@@ -43,9 +43,9 @@ function H6({data:t,initialBatch:n,refresh:r,close:l,complete:s}){
   const courses=t.uploaded||[],v=courses.find(p=>p.id===d),{submit:m,busy:_,message:T}=a0(r);
   const courseClass=p=>{
     const track=String(p.track||p.name||"").trim();
-    if(/^Class\\s*8\\b/i.test(track))return "school8";
-    if(/^Class\\s*9\\b|^(?:P1|P2|KP1|KP2)(?:\\b|\\s|\\()/i.test(track))return "school9";
-    if(/^Class\\s*10\\b|^(?:Q1|Q2|KQ1|KQ2)(?:\\b|\\s|\\()/i.test(track))return "school10";
+    if(/^Class\s*8\b/i.test(track))return "school8";
+    if(/^Class\s*9\b|^(?:P1|P2|KP1|KP2)(?:\b|\s|\()/i.test(track))return "school9";
+    if(/^Class\s*10\b|^(?:Q1|Q2|KQ1|KQ2)(?:\b|\s|\()/i.test(track))return "school10";
     return "other";
   };
   const available=[...courses].filter(p=>(group==="all"||group===courseClass(p))&&
